@@ -6,12 +6,8 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.LogicalPosition
-import com.intellij.openapi.editor.colors.TextAttributesKey
 import com.intellij.openapi.editor.markup.DefaultLineMarkerRenderer
-import com.intellij.openapi.editor.markup.HighlighterLayer
-import com.intellij.openapi.editor.markup.HighlighterTargetArea
 import com.intellij.openapi.editor.markup.LineMarkerRendererEx
-import com.intellij.openapi.editor.markup.RangeHighlighter
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.VirtualFile
@@ -67,7 +63,6 @@ import org.eclipse.lsp4j.TextDocumentItem
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
 import java.nio.charset.StandardCharsets
 import kotlin.math.max
-import kotlin.math.min
 
 
 class LeanFile(private val leanProjectService: LeanProjectService, private val file: String) {
@@ -86,6 +81,7 @@ class LeanFile(private val leanProjectService: LeanProjectService, private val f
     private val buildWindowService: BuildWindowService = project.service()
     private val scope = leanProjectService.scope
     private val scopeIO = CoroutineScope(Dispatchers.IO)
+    private val progressMarkers = FileProgressMarkers()
 
     init {
         scope.launch {
@@ -93,8 +89,7 @@ class LeanFile(private val leanProjectService: LeanProjectService, private val f
             // TODO add a setting for this
             while (true) {
                 var info = processingInfoChannel.receive()
-                var highlighters = mutableListOf<RangeHighlighter>()
-                highlighters = tryAddLineMarker(info, highlighters)
+                updateLineMarkers(info)
                 if (info.isFinished()) {
                     continue
                 }
@@ -112,7 +107,7 @@ class LeanFile(private val leanProjectService: LeanProjectService, private val f
                                 currentStep = newStep
                             }
                             info = processingInfoChannel.receive()
-                            highlighters = tryAddLineMarker(info, highlighters)
+                            updateLineMarkers(info)
                         } while (info.isProcessing())
                     }
                 } catch (e: CancellationException) {
@@ -120,8 +115,10 @@ class LeanFile(private val leanProjectService: LeanProjectService, private val f
                 } catch (e: Exception) {
                     // TODO here should only handle for task cancelling
                     e.printStackTrace()
+                } finally {
+                    // always report the end, otherwise the build window shows the file as running forever
+                    buildWindowService.endBuild(file)
                 }
-                buildWindowService.endBuild(file)
             }
         }
         // it seems facing some initialization order problem
@@ -130,63 +127,11 @@ class LeanFile(private val leanProjectService: LeanProjectService, private val f
         // }
     }
 
-    /**
-     * this is for avoiding flashing, a highlighter is always added in the first line
-     */
-    private var firstLineHighlighter :RangeHighlighter? = null
-    private val leanFileProgressEmptyTextAttributesKey = TextAttributesKey.createTextAttributesKey("LEAN_FILE_PROGRESS_EMPTY")
-
-    /**
-     */
-    private fun tryAddLineMarker(info: FileProgressProcessingInfo, highlighters: MutableList<RangeHighlighter>): MutableList<RangeHighlighter> {
-        val ret = mutableListOf<RangeHighlighter>()
-        if (!lean4Settings.enableFileProgressBar) return ret
-        FileEditorManager.getInstance(project).selectedTextEditor?.let { editor ->
-            if (editor.virtualFile?.path == unquotedFile) {
-                val document = editor.document
-                val markupModel = editor.markupModel
-                if (firstLineHighlighter == null) {
-                    firstLineHighlighter = markupModel.addLineHighlighter(0, 1, null)
-                }
-                firstLineHighlighter!!.lineMarkerRenderer = leanFileProgressFinishedFillingLineMarkerRender
-                for (highlighter in highlighters) {
-                    markupModel.removeHighlighter(highlighter)
-                }
-                for (processingInfo in info.processing) {
-                    val startLine = processingInfo.range.start.line.let {
-                        if (it == 0) {
-                            firstLineHighlighter!!.lineMarkerRenderer = leanFileProgressFillingLineMarkerRender
-                            1
-                        } else {
-                            it
-                        }
-                    }
-                    val endLine = min(processingInfo.range.end.line, document.lineCount)
-                    val startLineOffset = StringUtil.lineColToOffset(document.charsSequence, startLine, 0)
-                    val endLineOffset = StringUtil.lineColToOffset(document.charsSequence, min(endLine, document.lineCount-1), 0)
-                    // TODO Here it may incur an exception:
-                    //      https://github.com/onriv/lean4ij/issues/148
-                    //      In a large chance it may be caused by the file is edited currently
-                    //      For a temporary solution, just ignore it
-                    if (endLineOffset == -1 || startLineOffset == -1) {
-                        continue
-                    }
-                    // The start line is bumped to 1 when the server reports line 0 (see above), and the end line
-                    // is clamped to the document size; both can leave startLineOffset > endLineOffset, which makes
-                    // addRangeHighlighter throw "IllegalArgumentException: Incorrect offsets: start=8; end=0".
-                    // Such a range has nothing to mark, so skip it.
-                    if (endLineOffset < startLineOffset) {
-                        continue
-                    }
-                    val rangeHighlighter = markupModel.addRangeHighlighter(
-                        leanFileProgressEmptyTextAttributesKey,
-                        startLineOffset, endLineOffset, HighlighterLayer.LAST, HighlighterTargetArea.LINES_IN_RANGE)
-                    rangeHighlighter.lineMarkerRenderer = leanFileProgressFillingLineMarkerRender
-                    ret.add(rangeHighlighter)
-                }
-            }
-        }
-        return ret
+    private fun updateLineMarkers(info: FileProgressProcessingInfo) {
+        if (!lean4Settings.enableFileProgressBar) return
+        val editor = FileEditorManager.getInstance(project).selectedTextEditor ?: return
+        if (editor.virtualFile?.path != unquotedFile) return
+        progressMarkers.update(editor, info.processing.map { it.range.start.line to it.range.end.line })
     }
 
     private suspend fun withBackgroundFileProgress(action: suspend (reporter: ProgressReporter) -> Unit) {

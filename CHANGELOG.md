@@ -8,6 +8,7 @@
 
 - Honour the `ELAN_HOME` environment variable instead of always looking for toolchains in `~/.elan`.
 - Fix an error when previewing a quick fix such as `Try this: ...` in the intention popup.
+- Fix an error, and a build window entry running forever, when the editor of a file is switched or reopened while Lean is processing it.
 
 ## [0.2.9] - 2026-12-09
 
