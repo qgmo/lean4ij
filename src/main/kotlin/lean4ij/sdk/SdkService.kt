@@ -14,6 +14,7 @@ import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.vfs.VfsUtil
 import lean4ij.language.Lean4SdkType
 import lean4ij.project.ToolchainService
+import lean4ij.util.ElanUtil
 import lean4ij.util.notifyErr
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -52,9 +53,8 @@ class SdkService(private val project: Project) {
      * TODO this is duplicated with [lean4ij.lsp.LeanLanguageServerProvider.setServerCommand]
      */
     fun getHomePath(toolchain: String): Path? {
-        val toolchainDir = toolchain.replace("/", "--").replace(":", "---")
-        // toolchain path is $HOME/.elan/toolchains/<toolchainDir>
-        val toolchainPath = Path.of(System.getProperty("user.home"), ".elan", "toolchains", toolchainDir)
+        // toolchain path is $ELAN_HOME/toolchains/<toolchainDir>, where ELAN_HOME defaults to $HOME/.elan
+        val toolchainPath = ElanUtil.toolchainPath(toolchain)
         if (!toolchainPath.exists()) {
             val content = "Path $toolchainPath does not exist. Please try to setup the toolchain outside the IDE."
             project.notifyErr(content)

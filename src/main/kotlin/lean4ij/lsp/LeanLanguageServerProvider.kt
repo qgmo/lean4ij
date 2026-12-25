@@ -9,6 +9,7 @@ import com.redhat.devtools.lsp4ij.lifecycle.LanguageServerLifecycleManager
 import com.redhat.devtools.lsp4ij.server.ProcessStreamConnectionProvider
 import lean4ij.project.ToolchainService
 import lean4ij.setting.Lean4Settings
+import lean4ij.util.ElanUtil
 import lean4ij.util.OsUtil
 import lean4ij.util.notify
 import lean4ij.util.notifyErr
@@ -78,9 +79,8 @@ internal class LeanLanguageServerProvider(val project: Project) : ProcessStreamC
         //      the lsp client start
         //      But don't know if the format will change or not though
         //      Currently we replace slash to double dash and colon to triple dash...
-        val toolchainDir = toolchain.replace("/", "--").replace(":", "---")
-        // toolchain path is $HOME/.elan/toolchains/<toolchainDir>
-        val toolchainPath = Path.of(System.getProperty("user.home"), ".elan", "toolchains", toolchainDir)
+        // toolchain path is $ELAN_HOME/toolchains/<toolchainDir>, where ELAN_HOME defaults to $HOME/.elan
+        val toolchainPath = ElanUtil.toolchainPath(toolchain)
         if (!toolchainPath.exists()) {
             val content = "Path $toolchainPath does not exist. Please try to setup the toolchain outside the IDE."
             project.notifyErr(content)
@@ -138,12 +138,7 @@ internal class LeanLanguageServerProvider(val project: Project) : ProcessStreamC
      *      hence we implement this
      */
     private fun getElan(): String {
-        val home = System.getProperty("user.home")
-        val elanFile = if (OsUtil.isWindows()) {
-            Path.of(home, ".elan", "bin", "elan.exe").toFile()
-        } else {
-            Path.of(home, ".elan", "bin", "elan").toFile()
-        }
+        val elanFile = ElanUtil.elanBin.resolve(if (OsUtil.isWindows()) "elan.exe" else "elan").toFile()
         if (!elanFile.exists()) {
             throw IllegalStateException("$elanFile does not exist!")
         }
@@ -160,9 +155,8 @@ internal class LeanLanguageServerProvider(val project: Project) : ProcessStreamC
      *      add setting for this
      */
     private fun path(): List<Path> {
-        val home = System.getProperty("user.home")
         val ret: MutableList<Path> = mutableListOf()
-        ret.add(Path.of(home, ".elan", "bin"))
+        ret.add(ElanUtil.elanBin)
         if (OsUtil.isWindows()) {
             // TODO does elan and lake in windows has another path for executable?
         } else {

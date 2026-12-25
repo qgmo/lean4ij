@@ -5,6 +5,7 @@ import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.project.Project
 import kotlinx.serialization.json.Json
+import lean4ij.util.ElanUtil
 import lean4ij.util.fromJson
 import java.net.HttpURLConnection
 import java.net.Proxy
@@ -16,16 +17,14 @@ data class GitHubTag(val name: String)
 @Service(Service.Level.PROJECT)
 class ElanService {
 
-    val elanHomePath = Path.of(System.getProperty("user.home"), ".elan")
+    val elanHomePath = ElanUtil.elanHome
     val elanBinPath = elanHomePath.resolve("bin")
     val elanPath = elanBinPath.resolve("elan")
 
     fun getDefaultLakePath(): Path {
-        val elanBinPath = Path.of(System.getProperty("user.home"), ".elan", "bin")
         return elanBinPath.resolve("lake")
     }
     fun getDefaultElanPath(): Path {
-        val elanBinPath = Path.of(System.getProperty("user.home"), ".elan", "bin")
         return elanBinPath.resolve("elan")
     }
 

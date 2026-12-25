@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Honour the `ELAN_HOME` environment variable instead of always looking for toolchains in `~/.elan`.
+
 ## [0.2.9] - 2026-12-09
 
 Thanks to @slavam2605 for [#224](https://github.com/onriv/lean4ij/pull/224), which brings most of the changes in this release.
