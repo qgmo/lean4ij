@@ -457,8 +457,10 @@ class PlaceHolderInlayHintsProvider : InlayHintsProvider {
     }
 
 
-    override fun createCollector(file: PsiFile, editor: Editor): InlayHintsCollector {
-        return providers.computeIfAbsent(file.virtualFile.path) {
+    override fun createCollector(file: PsiFile, editor: Editor): InlayHintsCollector? {
+        // The virtual file is null for in-memory copies, e.g. the one the IDE makes for an intention preview
+        val virtualFile = file.virtualFile ?: return null
+        return providers.computeIfAbsent(virtualFile.path) {
             PlaceHolderInlayHintsCollector(editor, editor.project)
         }
     }

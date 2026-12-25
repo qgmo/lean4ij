@@ -7,6 +7,7 @@
 ### Fixed
 
 - Honour the `ELAN_HOME` environment variable instead of always looking for toolchains in `~/.elan`.
+- Fix an error when previewing a quick fix such as `Try this: ...` in the intention popup.
 
 ## [0.2.9] - 2026-12-09
 
